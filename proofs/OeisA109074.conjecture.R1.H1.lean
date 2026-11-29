@@ -1,412 +1,359 @@
 import OMAReductions.R_OeisA109074_conjecture_R1
 
--- Step OeisA109074.conjecture.R1.H1: hypothesis H1 of reduction OeisA109074.conjecture.R1
--- Credit: @senamakel
--- H1 := ∀ n : ℕ,   let I := Fin (2*n+1)   let lineOK (v : I → Fin 3) :=     let partialSum (k : ℕ) := ∑ j : I, if j.val < k then ((v j).val : ℤ) - 1 else 0     partialSum (2*n+1) = 1 ∧ ∀ k : Fin (2*n+2), partialSum k.val = 0 ∨ partialSum k.val = 1   let matrices : Set (I → I → Fin 3) := {M | (∀ i, lineOK (M i)) ∧     (∀ j, lineOK fun i => M i j) ∧ ∀ i j, M i j = M i (Fin.rev j)}   b n = matrices.ncard
+/-! # Row enumeration for OEIS A109074
+Credit: @shivareddy42. Correctness of the recursive counter on arbitrary lists of rows. -/
 
+namespace OMA.A109074Counting
 
 open OeisA109074
 
-namespace OMAA109074H1
-
-theorem take_ofFn_sum : ∀ (m : ℕ) (g : Fin m → ℤ) (k : ℕ),
-    ((List.ofFn g).take k).sum = ∑ j : Fin m, if j.val < k then g j else 0
-  | 0, g, k => by simp
-  | m+1, g, 0 => by simp
-  | m+1, g, k+1 => by
-    rw [List.ofFn_succ, List.take_succ_cons, List.sum_cons, take_ofFn_sum m _ k, Fin.sum_univ_succ]
-    simp [Fin.val_succ]
-
-theorem aux_iff : ∀ (xs : List ℤ) (acc : ℤ), isAsmLineAux acc xs = true ↔
-    (∀ i, i < xs.length → (acc + (xs.take (i+1)).sum = 0 ∨ acc + (xs.take (i+1)).sum = 1)) ∧
-      acc + xs.sum = 1
-  | [], acc => by simp [isAsmLineAux]
-  | x :: xs, acc => by
-    simp only [isAsmLineAux, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, aux_iff xs (acc + x)]
-    constructor
-    · rintro ⟨h0, h1, h2⟩
-      refine ⟨fun i hi => ?_, by simp; linarith⟩
-      cases i with
-      | zero => simpa using h0
-      | succ i =>
-        have := h1 i (by simpa using hi)
-        simp only [List.take_succ_cons, List.sum_cons]
-        rw [← add_assoc]; exact this
-    · rintro ⟨h1, h2⟩
-      refine ⟨by simpa using h1 0 (by simp), fun i hi => ?_, by simp at h2; linarith⟩
-      have := h1 (i+1) (by simp; omega)
-      simp only [List.take_succ_cons, List.sum_cons] at this
-      rw [add_assoc]; exact this
-
-def rowList {m : ℕ} (v : Fin m → Fin 3) : List ℤ := List.ofFn fun j => ((v j).val : ℤ) - 1
-
-def LineOK (m : ℕ) (v : Fin m → Fin 3) : Prop :=
-  let partialSum (k : ℕ) := ∑ j : Fin m, if j.val < k then ((v j).val : ℤ) - 1 else 0
-  partialSum m = 1 ∧ ∀ k : Fin (m+1), partialSum k.val = 0 ∨ partialSum k.val = 1
-
-theorem isAsmLine_rowList (m : ℕ) (v : Fin m → Fin 3) :
-    isAsmLine (rowList v) = true ↔ LineOK m v := by
-  unfold isAsmLine LineOK
-  rw [aux_iff]
-  simp only [zero_add, ← take_ofFn_sum]
-  have hl : (rowList v).length = m := by simp [rowList]
-  have hs : ((rowList v).take m).sum = (rowList v).sum := by
-    rw [List.take_of_length_le (by omega)]
-  rw [hl]
-  unfold rowList at hs ⊢
-  rw [hs]
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨h2, fun k => ?_⟩
-    rcases k with ⟨k, hk⟩
-    cases k with
-    | zero => simp
-    | succ k => exact h1 k (by omega)
-  · rintro ⟨h1, h2⟩
-    exact ⟨fun i hi => h2 ⟨i+1, by omega⟩, h1⟩
-
-
-def Tri (x : ℤ) : Prop := x = -1 ∨ x = 0 ∨ x = 1
-
-theorem mem_trinaryLists : ∀ (k : ℕ) (xs : List ℤ),
-    xs ∈ trinaryLists k ↔ xs.length = k ∧ ∀ x ∈ xs, Tri x
-  | 0, xs => by
-    simp only [trinaryLists, List.mem_singleton]
-    constructor
-    · rintro rfl; simp
-    · rintro ⟨h, -⟩; exact List.length_eq_zero_iff.mp h
-  | k+1, xs => by
-    simp only [trinaryLists, List.mem_flatMap, mem_trinaryLists k, List.mem_cons,
-      List.not_mem_nil, or_false]
-    constructor
-    · rintro ⟨ys, ⟨hl, hy⟩, h | h | h⟩ <;> subst h <;>
-        refine ⟨by simp [hl], fun x hx => ?_⟩ <;>
-        simp only [List.mem_cons] at hx <;> rcases hx with rfl | hx <;>
-        first | exact hy x hx | (unfold Tri; norm_num)
-    · rintro ⟨hl, hx⟩
-      cases xs with
-      | nil => simp at hl
-      | cons x ys =>
-        refine ⟨ys, ⟨by simpa using hl, fun y hy => hx y (by simp [hy])⟩, ?_⟩
-        rcases hx x (by simp) with rfl | rfl | rfl <;> simp
-
-theorem nodup_trinaryLists : ∀ k, (trinaryLists k).Nodup
-  | 0 => by simp [trinaryLists]
-  | k+1 => by
-    rw [trinaryLists, List.nodup_flatMap]
-    refine ⟨fun xs _ => by simp, ?_⟩
-    refine (nodup_trinaryLists k).imp ?_
-    intro a b hab
-    simp only [Function.onFun, List.disjoint_left, List.mem_cons, List.not_mem_nil, or_false]
-    rintro l (rfl | rfl | rfl) (h | h | h) <;> simp at h <;> exact hab h
-
-theorem row_decomp (n : ℕ) (r : List ℤ) (hl : r.length = 2*n+1) (hr : r.reverse = r) :
-    r = r.take n ++ [r[n]'(by omega)] ++ (r.take n).reverse := by
-  have h1 : (r.take n).reverse = r.drop (n+1) := by
-    rw [List.reverse_take, hr, hl]; congr 1; omega
-  rw [h1, List.append_assoc, List.singleton_append, ← List.drop_eq_getElem_cons,
-    List.take_append_drop]
-
-theorem mem_symAsmRows (n : ℕ) (r : List ℤ) :
-    r ∈ symAsmRows n ↔ r.length = 2*n+1 ∧ (∀ x ∈ r, Tri x) ∧ r.reverse = r ∧
-      isAsmLine r = true := by
-  unfold symAsmRows
-  simp only [List.mem_flatMap, List.mem_filterMap, mem_trinaryLists]
-  constructor
-  · rintro ⟨half, ⟨hl, hh⟩, mid, hmid, h⟩
-    split_ifs at h with ha
-    simp only [Option.some.injEq] at h
-    subst h
-    refine ⟨by simp [hl]; omega, fun x hx => ?_, by simp, ha⟩
-    simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hx
-    rcases hx with (hx | rfl) | hx
-    · exact hh x hx
-    · simp at hmid; unfold Tri; omega
-    · exact hh x hx
-  · rintro ⟨hl, hx, hr, ha⟩
-    have hd := row_decomp n r hl hr
-    refine ⟨r.take n, ⟨by simp; omega, fun x h => hx x (List.mem_of_mem_take h)⟩,
-      r[n]'(by omega), ?_, ?_⟩
-    · have := hx (r[n]'(by omega)) (List.getElem_mem _)
-      unfold Tri at this; simp; omega
-    · rw [← hd, if_pos ha]
-
-theorem nodup_symAsmRows (n : ℕ) : (symAsmRows n).Nodup := by
-  unfold symAsmRows
-  rw [List.nodup_flatMap]
-  constructor
-  · intro half _
-    apply List.Nodup.filterMap _ (by simp)
-    intro a a' b ha ha'
-    simp only [Option.mem_def] at ha ha'
-    split_ifs at ha ha' <;> simp at ha ha'
-    subst ha
-    simp at ha'
-    exact ha'.symm
-  · refine (nodup_trinaryLists n).imp_of_mem ?_
-    intro a b ha hb hab
-    simp only [Function.onFun, List.disjoint_left, List.mem_filterMap]
-    rintro l ⟨x, -, hx⟩ ⟨y, -, hy⟩
-    split_ifs at hx hy <;> simp at hx hy
-    rw [mem_trinaryLists] at ha hb
-    have := congrArg (List.take n) (hx.trans hy.symm)
-    simp [ha.1, hb.1] at this
-    exact hab this
-
-
-theorem rowList_injective {m : ℕ} : Function.Injective (@rowList m) := by
-  intro v w h
-  have := List.ofFn_injective h
-  funext j
-  have hj := congrFun this j
-  apply Fin.ext
-  omega
-
-theorem rowList_reverse {m : ℕ} (v : Fin m → Fin 3) :
-    (rowList v).reverse = rowList (fun j => v j.rev) := by
-  apply List.ext_getElem (by simp [rowList])
-  intro i h1 h2
-  simp only [rowList, List.getElem_reverse, List.getElem_ofFn, List.length_ofFn]
-  have hi : i < m := by simpa [rowList] using h2
-  have : (Fin.rev ⟨i, hi⟩ : Fin m) = ⟨m - 1 - i, by omega⟩ := Fin.ext (by simp [Fin.val_rev]; omega)
-  rw [this]
-
-theorem rowList_mem (n : ℕ) (v : Fin (2*n+1) → Fin 3) :
-    rowList v ∈ symAsmRows n ↔ LineOK (2*n+1) v ∧ ∀ j, v j = v j.rev := by
-  rw [mem_symAsmRows, isAsmLine_rowList, rowList_reverse]
-  have htri : ∀ x ∈ rowList v, Tri x := by
-    intro x hx
-    simp only [rowList, List.mem_ofFn] at hx
-    obtain ⟨j, rfl⟩ := hx
-    have := (v j).isLt
-    unfold Tri; omega
-  have hsym : rowList (fun j => v j.rev) = rowList v ↔ ∀ j, v j = v j.rev := by
-    constructor
-    · intro h j; exact (congrFun (rowList_injective h) j).symm
-    · intro h; congr 1; funext j; exact (h j).symm
-  rw [hsym]
-  simp [rowList, htri]
-  tauto
-
-def toF3 (x : ℤ) : Fin 3 := if x = -1 then 0 else if x = 0 then 1 else 2
-
-theorem exists_rowList {m : ℕ} (r : List ℤ) (hl : r.length = m) (ht : ∀ x ∈ r, Tri x) :
-    ∃ v : Fin m → Fin 3, rowList v = r := by
-  refine ⟨fun j => toF3 (r[j.val]'(by omega)), ?_⟩
-  apply List.ext_getElem (by simp [rowList, hl])
-  intro i h1 h2
-  simp only [rowList, List.getElem_ofFn]
-  have := ht _ (List.getElem_mem h2)
-  unfold Tri at this
-  unfold toF3
-  rcases this with h | h | h <;> simp [h]
-
-theorem foldl_eq_sum (rows : List (List ℤ)) (p : List ℤ → Bool) (g : List ℤ → ℕ) :
-    ∀ a : ℕ, rows.foldl (fun acc r => if p r then acc + g r else acc) a =
-      a + (rows.map fun r => if p r then g r else 0).sum := by
-  induction rows with
-  | nil => intro a; simp
-  | cons r rs ih =>
-    intro a
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih]
-    split_ifs <;> omega
-
-def lists (rows : List (List ℤ)) : ℕ → List (List (List ℤ))
+/-- All ordered choices of exactly k rows from the given list. -/
+def rowChoices {α : Type*} (rows : List α) : ℕ → List (List α)
   | 0 => [[]]
-  | k+1 => rows.flatMap fun r => (lists rows k).map (r :: ·)
+  | k+1 => rows.flatMap fun r => (rowChoices rows k).map (List.cons r)
 
-def good : List ℤ → List (List ℤ) → Bool
-  | c, [] => c.all (· == 1)
-  | c, r :: L => (List.zipWith (· + ·) c r).all (fun s => s == 0 || s == 1) &&
-      good (List.zipWith (· + ·) c r) L
+theorem mem_rowChoices {α : Type*} {rows : List α} {xs : List α} {k : ℕ} :
+    xs ∈ rowChoices rows k ↔ xs.length = k ∧ ∀ r ∈ xs, r ∈ rows := by
+  induction k generalizing xs with
+  | zero => cases xs <;> simp [rowChoices]
+  | succ k ih =>
+    cases xs with
+    | nil => simp [rowChoices]
+    | cons x xs => simp [rowChoices, ih, and_comm, and_left_comm, and_assoc]
 
-theorem count_eq (rows : List (List ℤ)) : ∀ (k : ℕ) (c : List ℤ),
-    countVsasmRows rows k c = ((lists rows k).filter (good c)).length
-  | 0, c => by
-    simp only [countVsasmRows, lists]
-    by_cases h : (c.all fun x => x == 1) = true
-    · rw [if_pos h, List.filter_cons_of_pos (by simpa [good] using h)]; rfl
-    · rw [if_neg h, List.filter_cons_of_neg (by simpa [good] using h)]; rfl
-  | k+1, c => by
-    simp only [countVsasmRows]
-    rw [foldl_eq_sum rows (fun r => (List.zipWith (· + ·) c r).all (fun s => s == 0 || s == 1))
-      (fun r => countVsasmRows rows k (List.zipWith (· + ·) c r)) 0]
-    simp only [lists, List.filter_flatMap, List.length_flatMap, zero_add]
+theorem nodup_rowChoices {α : Type*} {rows : List α} (hr : rows.Nodup) (k : ℕ) :
+    (rowChoices rows k).Nodup := by
+  induction k with
+  | zero => simp [rowChoices]
+  | succ k ih =>
+    refine List.nodup_flatMap.mpr ⟨fun r _ => ih.map List.cons_injective, ?_⟩
+    refine hr.imp fun {r s} hrs => ?_
+    intro xs hx hy
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨u, _, hu⟩ := List.mem_map.mp hy
+    exact hrs (List.cons.inj hu).1.symm
+
+/-- Starting from the supplied column sums, each new prefix has entries 0 or 1,
+and the completed columns sum to 1. -/
+def accepts (sums : List ℤ) : List (List ℤ) → Bool
+  | [] => sums.all (· == 1)
+  | r :: rs =>
+    let next := List.zipWith (· + ·) sums r
+    next.all (fun s => s == 0 || s == 1) && accepts next rs
+
+private theorem foldCount {α : Type*} (rows : List α) (w : α → ℕ) (start : ℕ) :
+    rows.foldl (fun a r => a + w r) start = start + (rows.map w).sum := by
+  induction rows generalizing start with
+  | nil => simp
+  | cons x xs ih => simp [ih, Nat.add_assoc]
+
+theorem count_eq_filter (rows : List (List ℤ)) (k : ℕ) (sums : List ℤ) :
+    countVsasmRows rows k sums = ((rowChoices rows k).filter (accepts sums)).length := by
+  induction k generalizing sums with
+  | zero =>
+    cases h : sums.all (· == 1) <;> simp [countVsasmRows, rowChoices, accepts, h]
+  | succ k ih =>
+    let next (r : List ℤ) := List.zipWith (· + ·) sums r
+    let ok (r : List ℤ) := (next r).all (fun s => s == 0 || s == 1)
+    change rows.foldl (fun a r => if ok r then a + countVsasmRows rows k (next r) else a) 0 = _
+    have addScore (a : ℕ) (r : List ℤ) :
+        (if ok r then a + countVsasmRows rows k (next r) else a) =
+          a + (if ok r then countVsasmRows rows k (next r) else 0) := by split <;> simp
+    simp_rw [addScore]
+    rw [foldCount, Nat.zero_add, rowChoices, List.filter_flatMap, List.length_flatMap]
     congr 1
     apply List.map_congr_left
     intro r _
-    rw [List.filter_map, List.length_map, count_eq rows k]
-    split_ifs with h
-    · congr 2
-      funext L
-      simp [good, h]
-    · have : (good c ∘ (r :: ·)) = fun _ => false := by
-        funext L; simp [good, h]
-      rw [this]; simp
+    rw [List.filter_map, List.length_map]
+    change (if ok r then countVsasmRows rows k (next r) else 0) =
+      ((rowChoices rows k).filter (fun rs => ok r && accepts (next r) rs)).length
+    cases ok r <;> simp [ih]
 
-theorem mem_lists (rows : List (List ℤ)) : ∀ (k : ℕ) (L : List (List ℤ)),
-    L ∈ lists rows k ↔ L.length = k ∧ ∀ r ∈ L, r ∈ rows
-  | 0, L => by
-    simp only [lists, List.mem_singleton]
-    constructor
-    · rintro rfl; simp
-    · rintro ⟨h, -⟩; exact List.length_eq_zero_iff.mp h
-  | k+1, L => by
-    simp only [lists, List.mem_flatMap, List.mem_map, mem_lists rows k]
-    constructor
-    · rintro ⟨r, hr, L', ⟨hl, hL⟩, rfl⟩
-      refine ⟨by simp [hl], fun x hx => ?_⟩
-      simp only [List.mem_cons] at hx
-      rcases hx with rfl | hx
-      · exact hr
-      · exact hL x hx
-    · rintro ⟨hl, hL⟩
-      cases L with
-      | nil => simp at hl
-      | cons r L' =>
-        exact ⟨r, hL r (by simp), L', ⟨by simpa using hl, fun x hx => hL x (by simp [hx])⟩, rfl⟩
-
-theorem nodup_lists (rows : List (List ℤ)) (hr : rows.Nodup) : ∀ k, (lists rows k).Nodup
-  | 0 => by simp [lists]
-  | k+1 => by
-    rw [lists, List.nodup_flatMap]
-    refine ⟨fun r _ => (nodup_lists rows hr k).map (fun a b h => by simpa using h), ?_⟩
-    refine hr.imp ?_
-    intro a b hab
-    simp only [Function.onFun, List.disjoint_left, List.mem_map]
-    rintro l ⟨x, -, rfl⟩ ⟨y, -, hy⟩
-    simp at hy
-    exact hab hy.1.symm
+private theorem nodup_trinary (n : ℕ) : (trinaryLists n).Nodup := by
+  induction n with
+  | zero => simp [trinaryLists]
+  | succ n ih =>
+    refine List.nodup_flatMap.mpr ⟨fun a _ => by simp, ?_⟩
+    refine ih.imp fun {a b} hab t hta htb => ?_
+    have tail_of_mem (u l : List ℤ) (h : u ∈ [-1 :: l, 0 :: l, 1 :: l]) : u.tail = l := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl | rfl <;> rfl
+    exact hab ((tail_of_mem _ _ hta).symm.trans (tail_of_mem _ _ htb))
 
 
-theorem zipWith_ofFn {m : ℕ} (f g : Fin m → ℤ) :
-    List.zipWith (· + ·) (List.ofFn f) (List.ofFn g) = List.ofFn (fun j => f j + g j) := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2; simp
+private def buildRow (h : List ℤ) (m : ℤ) := h ++ [m] ++ h.reverse
 
-theorem all_ofFn_iff {m : ℕ} (f : Fin m → ℤ) (p : ℤ → Bool) :
-    (List.ofFn f).all p = true ↔ ∀ j, p (f j) = true := by
-  simp [List.all_eq_true, List.mem_ofFn]
+private theorem buildRow_inj {h g : List ℤ} {m v : ℤ} (he : buildRow h m = buildRow g v) :
+    h = g ∧ m = v := by
+  have hl := congrArg List.length he
+  simp [buildRow] at hl
+  have heq : h.length = g.length := by omega
+  have proj (a : List ℤ) (x : ℤ) : (buildRow a x).take a.length = a := by
+    simp [buildRow, List.append_assoc]
+  have hhalf : h = g := calc
+    h = (buildRow h m).take h.length := (proj h m).symm
+    _ = (buildRow g v).take g.length := by rw [he, heq]
+    _ = g := proj g v
+  subst g
+  exact ⟨rfl, by simpa [buildRow, List.append_assoc] using he⟩
 
-def ColGood (k m : ℕ) (cf : Fin m → ℤ) (A : Fin k → Fin m → ℤ) : Prop :=
-  (∀ t, 1 ≤ t → t ≤ k → ∀ j, cf j + (∑ i : Fin k, if i.val < t then A i j else 0) = 0 ∨
-      cf j + (∑ i : Fin k, if i.val < t then A i j else 0) = 1) ∧
-  ∀ j, cf j + ∑ i, A i j = 1
+private def rowOption (h : List ℤ) (m : ℤ) : Option (List ℤ) :=
+  if isAsmLine (buildRow h m) then some (buildRow h m) else none
 
-theorem good_iff {m : ℕ} : ∀ (k : ℕ) (cf : Fin m → ℤ) (A : Fin k → Fin m → ℤ),
-    good (List.ofFn cf) (List.ofFn fun i => List.ofFn (A i)) = true ↔ ColGood k m cf A
-  | 0, cf, A => by
-    rw [List.ofFn_zero, good, all_ofFn_iff]
-    unfold ColGood
-    simp only [beq_iff_eq, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
-    constructor
-    · intro h; exact ⟨fun t h1 h2 => by omega, h⟩
-    · intro h; exact h.2
-  | k+1, cf, A => by
-    rw [List.ofFn_succ, good, zipWith_ofFn, Bool.and_eq_true, good_iff k, all_ofFn_iff]
-    unfold ColGood
-    simp only [Bool.or_eq_true, beq_iff_eq, Fin.sum_univ_succ, Fin.val_zero, Fin.val_succ]
-    constructor
-    · rintro ⟨h0, h1, h2⟩
-      refine ⟨fun t ht1 htk j => ?_, fun j => by rw [← h2 j]; ring⟩
-      rcases (show t = 1 ∨ 2 ≤ t by omega) with rfl | ht
-      · have : ∀ i : Fin k, ¬ (i.val + 1 < 1) := fun i => by omega
-        simp only [this, if_false, Finset.sum_const_zero, add_zero, zero_lt_one, if_true]
-        exact h0 j
-      · obtain ⟨t', rfl⟩ : ∃ t', t = t'+1 := ⟨t-1, by omega⟩
-        have := h1 t' (by omega) (by omega) j
-        have e : ∀ i : Fin k, (i.val + 1 < t' + 1) ↔ i.val < t' := fun i => by omega
-        simp only [e, Nat.zero_lt_succ, if_true]
-        rw [← add_assoc]; exact this
-    · rintro ⟨h1, h2⟩
-      refine ⟨fun j => ?_, fun t ht1 htk j => ?_, fun j => by rw [← h2 j]; ring⟩
-      · have := h1 1 le_rfl (by omega) j
-        have : ∀ i : Fin k, ¬ (i.val + 1 < 1) := fun i => by omega
-        simpa [this] using h1 1 le_rfl (by omega) j
-      · have := h1 (t+1) (by omega) (by omega) j
-        have e : ∀ i : Fin k, (i.val + 1 < t + 1) ↔ i.val < t := fun i => by omega
-        simp only [e, Nat.zero_lt_succ, if_true] at this
-        rw [add_assoc]; exact this
+private theorem rowOption_mem {r h : List ℤ} {m : ℤ} (hm : r ∈ rowOption h m) :
+    r = buildRow h m := by
+  unfold rowOption at hm
+  split at hm <;> simp_all
 
-theorem colGood_iff (m : ℕ) (A : Fin m → Fin m → Fin 3) :
-    ColGood m m (fun _ => 0) (fun i j => ((A i j).val : ℤ) - 1) ↔
-      ∀ j, LineOK m (fun i => A i j) := by
-  unfold ColGood LineOK
-  simp only [zero_add]
-  have htot : ∀ j, (∑ i : Fin m, if i.val < m then ((A i j).val : ℤ) - 1 else 0) =
-      ∑ i : Fin m, (((A i j).val : ℤ) - 1) :=
-    fun j => Finset.sum_congr rfl fun i _ => if_pos i.isLt
+theorem nodup_symAsmRows (n : ℕ) : (symAsmRows n).Nodup := by
+  let mid : List ℤ := [-1,0,1]
+  change ((trinaryLists n).flatMap fun h => mid.filterMap (rowOption h)).Nodup
+  refine List.nodup_flatMap.mpr ⟨fun h _ => ?_, ?_⟩
+  · apply List.Nodup.filterMap _ (by decide : mid.Nodup)
+    intro a b r ha hb
+    exact (buildRow_inj ((rowOption_mem ha).symm.trans (rowOption_mem hb))).2
+  · refine (nodup_trinary n).imp fun {h g} hne r hr gr => ?_
+    obtain ⟨i, _, hi⟩ := List.mem_filterMap.mp hr
+    obtain ⟨j, _, hj⟩ := List.mem_filterMap.mp gr
+    exact hne (buildRow_inj ((rowOption_mem hi).symm.trans (rowOption_mem hj))).1
+
+/-- The recursive counter is the number of distinct accepted row sequences. -/
+theorem b_eq_card (n : ℕ) :
+    b n = (((rowChoices (symAsmRows n) (2*n+1)).filter
+      (accepts (List.replicate (2*n+1) 0))).toFinset).card := by
+  rw [List.toFinset_card_of_nodup ((nodup_rowChoices (nodup_symAsmRows n) _).filter _)]
+  exact count_eq_filter _ _ _
+
+private def ternary (x : ℤ) := x = -1 ∨ x = 0 ∨ x = 1
+
+private theorem mem_trinary {xs : List ℤ} {n : ℕ} :
+    xs ∈ trinaryLists n ↔ xs.length = n ∧ ∀ x ∈ xs, ternary x := by
+  induction n generalizing xs with
+  | zero => cases xs <;> simp [trinaryLists]
+  | succ n ih =>
+    cases xs with
+    | nil => simp [trinaryLists]
+    | cons x xs =>
+      simp [trinaryLists, ih, ternary, List.cons.injEq]; aesop
+
+private theorem row_iff (r : List ℤ) (n : ℕ) :
+    r ∈ symAsmRows n ↔ r.length = 2*n+1 ∧ (∀ x ∈ r, ternary x) ∧
+      r.reverse = r ∧ isAsmLine r = true := by
+  let mid : List ℤ := [-1,0,1]
+  change r ∈ ((trinaryLists n).flatMap fun h => mid.filterMap (rowOption h)) ↔ _
   constructor
-  · rintro ⟨h1, h2⟩ j
-    refine ⟨by rw [htot]; exact h2 j, fun k => ?_⟩
-    rcases k with ⟨k, hk⟩
-    cases k with
-    | zero => simp
-    | succ k => exact h1 (k+1) (by omega) (by omega) j
   · intro h
-    exact ⟨fun t h1 h2 j => (h j).2 ⟨t, by omega⟩, fun j => by rw [← htot]; exact (h j).1⟩
+    obtain ⟨u,hu,m,hm,e⟩ := (by simpa only [List.mem_flatMap, List.mem_filterMap] using h :
+      ∃ u ∈ trinaryLists n, ∃ m ∈ mid, rowOption u m = some r)
+    have he := rowOption_mem (show r ∈ rowOption u m from e)
+    subst r
+    have hh := mem_trinary.mp hu
+    have hmid : ternary m := by simpa [mid, ternary] using hm
+    have ok : isAsmLine (buildRow u m) = true := by
+      by_contra! hn
+      simp [rowOption, hn] at e
+    refine ⟨by simp [buildRow, hh.1]; omega, ?_, by simp [buildRow, List.append_assoc], ok⟩
+    intro x hx
+    simp only [buildRow, List.mem_append, List.mem_singleton, List.mem_reverse] at hx
+    rcases hx with (hx | rfl) | hx
+    · exact hh.2 _ hx
+    · exact hmid
+    · exact hh.2 _ hx
+  · rintro ⟨hlen, ht, hrev, hok⟩
+    have hlt : n < r.length := by omega
+    let u := r.take n
+    let m := r[n]
+    have hu : u ∈ trinaryLists n := mem_trinary.mpr
+      ⟨by simp [u, min_eq_left hlt.le], fun x hx => ht _ (List.mem_of_mem_take hx)⟩
+    have hm : m ∈ mid := by simpa [mid, ternary] using ht m (List.getElem_mem hlt)
+    have tailEq : u.reverse = r.drop (n+1) := by
+      rw [show u = r.take n from rfl, List.reverse_take, hrev, show r.length-n=n+1 by omega]
+    have he : buildRow u m = r := by
+      simp only [buildRow, List.append_assoc, List.singleton_append, tailEq]
+      change r.take n ++ r[n] :: r.drop (n+1) = r
+      rw [List.getElem_cons_drop, List.take_append_drop]
+    exact List.mem_flatMap.mpr ⟨u, hu, List.mem_filterMap.mpr ⟨m, hm, by simp [rowOption, he, hok]⟩⟩
 
-def Mat (n : ℕ) : Set (Fin (2*n+1) → Fin (2*n+1) → Fin 3) :=
-  {M | (∀ i, LineOK (2*n+1) (M i)) ∧ (∀ j, LineOK (2*n+1) fun i => M i j) ∧
-    ∀ i j, M i j = M i (Fin.rev j)}
+private theorem zipRows {m : ℕ} (a b : Fin m → ℤ) :
+    List.zipWith (· + ·) (List.ofFn a) (List.ofFn b) = List.ofFn (fun i => a i + b i) := by
+  apply List.ext_getElem <;> simp
 
-def fM {m : ℕ} (M : Fin m → Fin m → Fin 3) : List (List ℤ) := List.ofFn fun i => rowList (M i)
+/-- Validate columns either one at a time or by updating all prefix sums at once. -/
+private theorem accepts_iff_columns {m k : ℕ} (a : Fin k → Fin m → ℤ) (c : Fin m → ℤ) :
+    accepts (List.ofFn c) (List.ofFn fun i => List.ofFn (a i)) = true ↔
+      ∀ j, isAsmLineAux (c j) (List.ofFn fun i => a i j) = true := by
+  induction k generalizing c with
+  | zero => simp [accepts, isAsmLineAux, List.all_eq_true]
+  | succ k ih =>
+    rw [List.ofFn_succ (f := fun i => List.ofFn (a i))]
+    simp only [accepts, zipRows, Bool.and_eq_true, ih, List.all_eq_true, List.mem_ofFn]
+    simp only [forall_exists_index]
+    simp only [List.ofFn_succ (f := fun i => a i _), isAsmLineAux, Bool.and_eq_true]
+    aesop
 
-theorem fM_injective {m : ℕ} : Function.Injective (@fM m) := by
-  intro M M' h
-  have := List.ofFn_injective h
-  funext i
-  exact rowList_injective (congrFun this i)
+private def partialSum {m : ℕ} (a : Fin m → ℤ) (k : ℕ) :=
+  ∑ j : Fin m, if j.val < k then a j else 0
 
-theorem fM_mem (n : ℕ) (M : Fin (2*n+1) → Fin (2*n+1) → Fin 3) :
-    (fM M ∈ lists (symAsmRows n) (2*n+1) ∧
-      good (List.replicate (2*n+1) 0) (fM M) = true) ↔ M ∈ Mat n := by
-  have hc : List.replicate (2*n+1) (0:ℤ) = List.ofFn (fun _ : Fin (2*n+1) => (0:ℤ)) := by
-    rw [List.ofFn_const]
-  rw [mem_lists, hc, show fM M = List.ofFn fun i => List.ofFn fun j => ((M i j).val : ℤ) - 1
-    from rfl, good_iff, colGood_iff]
-  have hrows : (∀ r ∈ List.ofFn (fun i => List.ofFn fun j => ((M i j).val : ℤ) - 1),
-      r ∈ symAsmRows n) ↔ ∀ i, LineOK (2*n+1) (M i) ∧ ∀ j, M i j = M i j.rev := by
-    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-    exact forall_congr' fun i => rowList_mem n (M i)
-  rw [hrows]
-  simp only [List.length_ofFn, true_and, Mat, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨h1, h2⟩; exact ⟨fun i => (h1 i).1, h2, fun i => (h1 i).2⟩
-  · rintro ⟨h1, h2, h3⟩; exact ⟨fun i => ⟨h1 i, h3 i⟩, h2⟩
+private theorem prefix_succ {m : ℕ} (a : Fin (m+1) → ℤ) (k : ℕ) :
+    partialSum a (k+1) = a 0 + partialSum (fun i => a i.succ) k := by
+  simp [partialSum, Fin.sum_univ_succ]
 
-theorem surj (n : ℕ) (L : List (List ℤ)) (hL : L ∈ lists (symAsmRows n) (2*n+1)) :
-    ∃ M : Fin (2*n+1) → Fin (2*n+1) → Fin 3, fM M = L := by
-  rw [mem_lists] at hL
-  obtain ⟨hl, hr⟩ := hL
-  have : ∀ i : Fin (2*n+1), ∃ v : Fin (2*n+1) → Fin 3, rowList v = L[i.val]'(by omega) := by
-    intro i
-    have h := (mem_symAsmRows n (L[i.val]'(by omega))).1 (hr _ (List.getElem_mem _))
-    exact exists_rowList _ h.1 h.2.1
-  choose M hM using this
-  refine ⟨M, List.ext_getElem (by simp [fM, hl]) fun i h1 h2 => ?_⟩
-  simp only [fM, List.getElem_ofFn]
-  exact hM ⟨i, by simpa [fM] using h1⟩
-
-theorem main_eq (n : ℕ) : b n = (Mat n).ncard := by
-  have hb : b n = ((lists (symAsmRows n) (2*n+1)).filter
-      (good (List.replicate (2*n+1) 0))).length := count_eq _ _ _
-  have hnd := ((nodup_lists _ (nodup_symAsmRows n) (2*n+1)).filter
-    (good (List.replicate (2*n+1) 0)))
-  have himg : fM '' Mat n = ↑((lists (symAsmRows n) (2*n+1)).filter
-      (good (List.replicate (2*n+1) 0))).toFinset := by
-    ext L
-    simp only [Set.mem_image, Finset.mem_coe, List.mem_toFinset, List.mem_filter]
+private theorem checkLine {m : ℕ} (a : Fin m → ℤ) (c : ℤ) :
+    isAsmLineAux c (List.ofFn a) = true ↔ c + partialSum a m = 1 ∧
+      ∀ k, 0 < k → k ≤ m → c + partialSum a k = 0 ∨ c + partialSum a k = 1 := by
+  induction m generalizing c with
+  | zero => simp [partialSum, isAsmLineAux]; omega
+  | succ m ih =>
+    simp only [List.ofFn_succ, isAsmLineAux, Bool.and_eq_true, Bool.or_eq_true,
+      beq_iff_eq, ih, prefix_succ, ← add_assoc]
     constructor
-    · rintro ⟨M, hM, rfl⟩; exact (fM_mem n M).2 hM
-    · rintro hL
-      obtain ⟨M, rfl⟩ := surj n L hL.1
-      exact ⟨M, (fM_mem n M).1 hL, rfl⟩
-  rw [hb, ← List.toFinset_card_of_nodup hnd, ← Set.ncard_coe_finset, ← himg,
-    Set.ncard_image_of_injective _ fM_injective]
+    · rintro ⟨hfirst, hlast, hrest⟩
+      refine ⟨hlast, ?_⟩
+      intro k hk hkm
+      cases k with
+      | zero => omega
+      | succ t =>
+        rw [prefix_succ, ← add_assoc]
+        cases t with
+        | zero => simpa [partialSum] using hfirst
+        | succ t => exact hrest (t+1) (by omega) (by omega)
+    · rintro ⟨hlast, hrest⟩
+      refine ⟨?_, hlast, ?_⟩
+      · simpa [prefix_succ, partialSum] using hrest 1 (by omega) (by omega)
+      · intro k hk hkm
+        simpa only [prefix_succ, ← add_assoc] using hrest (k+1) (by omega) (by omega)
 
-end OMAA109074H1
+private def lineValid {m : ℕ} (a : Fin m → ℤ) :=
+  partialSum a m = 1 ∧ ∀ k : Fin (m+1), partialSum a k.val = 0 ∨ partialSum a k.val = 1
 
-theorem OMA.solution : OMA.R_OeisA109074_conjecture_R1.H1 := by
-  intro n
-  exact OMAA109074H1.main_eq n
+private theorem isAsmLine_iff {m : ℕ} (a : Fin m → ℤ) :
+    isAsmLine (List.ofFn a) = true ↔ lineValid a := by
+  rw [isAsmLine, checkLine]
+  simp only [zero_add, lineValid, and_congr_right_iff]
+  intro _
+  constructor
+  · intro h k
+    by_cases hk : k.val = 0
+    · simp [hk, partialSum]
+    exact h _ (by omega) (by omega)
+  · intro h k _ hk
+    exact h ⟨k, by omega⟩
+
+private def val (x : Fin 3) : ℤ := (x.val : ℤ) - 1
+
+private theorem val_inj : Function.Injective val := by
+  intro x y h
+  apply Fin.ext
+  unfold val at h
+  omega
+
+private def rowList {m : ℕ} (v : Fin m → Fin 3) := List.ofFn (fun j => val (v j))
+
+private def matrixList {m : ℕ} (M : Fin m → Fin m → Fin 3) :=
+  List.ofFn (fun i => rowList (M i))
+
+private theorem matrixList_inj {m : ℕ} : Function.Injective (@matrixList m) := by
+  intro M N h
+  have hout := List.ofFn_injective h
+  funext i j
+  exact val_inj (congrFun (List.ofFn_injective (congrFun hout i)) j)
+
+private theorem row_reverse {m : ℕ} (v : Fin m → Fin 3) :
+    (rowList v).reverse = rowList (fun i => v i.rev) := by
+  apply List.ext_getElem
+  · simp [rowList]
+  · intro i hi hi'
+    simp only [rowList, List.getElem_reverse, List.getElem_ofFn, List.length_ofFn]
+    congr 2
+    apply Fin.ext
+    simp
+    omega
+
+private theorem rowList_mem (n : ℕ) (v : Fin (2*n+1) → Fin 3) :
+    rowList v ∈ symAsmRows n ↔ lineValid (fun j => val (v j)) ∧ ∀ j, v j = v j.rev := by
+  rw [row_iff, row_reverse]
+  have ht : ∀ x ∈ rowList v, ternary x := by
+    intro x hx
+    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hx
+    generalize v j = z
+    fin_cases z <;> norm_num [ternary, val]
+  simp only [rowList, List.length_ofFn, true_and, isAsmLine_iff, List.ofFn_inj]
+  constructor
+  · rintro ⟨_, hs, hl⟩
+    exact ⟨hl, fun j => val_inj (congrFun hs j).symm⟩
+  · rintro ⟨hl, hs⟩
+    exact ⟨ht, funext fun j => congrArg val (hs j).symm, hl⟩
+
+private def acceptedRows (n : ℕ) := ((rowChoices (symAsmRows n) (2*n+1)).filter
+  (accepts (List.replicate (2*n+1) 0))).toFinset
+
+private def validMatrices (n : ℕ) : Set (Fin (2*n+1) → Fin (2*n+1) → Fin 3) :=
+  {M | (∀ i, lineValid (fun j => val (M i j))) ∧
+       (∀ j, lineValid (fun i => val (M i j))) ∧ ∀ i j, M i j = M i j.rev}
+
+private theorem matrixList_mem (n : ℕ) (M : Fin (2*n+1) → Fin (2*n+1) → Fin 3) :
+    matrixList M ∈ acceptedRows n ↔ M ∈ validMatrices n := by
+  have cols := accepts_iff_columns (fun i j => val (M i j)) (fun _ => 0)
+  rw [List.ofFn_const] at cols
+  change (accepts _ (matrixList M) = true ↔ ∀ j, isAsmLine (List.ofFn fun i => val (M i j)) = true) at cols
+  simp only [acceptedRows, List.mem_toFinset, List.mem_filter, mem_rowChoices, cols,
+    isAsmLine_iff, validMatrices, Set.mem_ofPred_eq]
+  have choices : (∀ r ∈ matrixList M, r ∈ symAsmRows n) ↔
+      ∀ i, lineValid (fun j => val (M i j)) ∧ ∀ j, M i j = M i j.rev := by
+    change (∀ r ∈ List.ofFn (fun i => rowList (M i)), r ∈ symAsmRows n) ↔ _
+    rw [List.forall_mem_ofFn_iff]
+    exact forall_congr' fun i => rowList_mem n (M i)
+  rw [choices]
+  have hl : (matrixList M).length = 2*n+1 := List.length_ofFn
+  rw [and_iff_right hl]
+  constructor
+  · rintro ⟨hr, hc⟩
+    exact ⟨fun i => (hr i).1, hc, fun i => (hr i).2⟩
+  · rintro ⟨hr, hc, hs⟩
+    exact ⟨fun i => ⟨hr i, hs i⟩, hc⟩
+
+private theorem exists_rowList {r : List ℤ} {m : ℕ} (hlen : r.length = m)
+    (ht : ∀ x ∈ r, ternary x) : ∃ v : Fin m → Fin 3, rowList v = r := by
+  subst m
+  have pick (i : Fin r.length) : ∃ z : Fin 3, val z = r[i.val] := by
+    rcases ht _ (List.getElem_mem i.isLt) with he | he | he
+    · exact ⟨0, he.symm⟩
+    · exact ⟨1, he.symm⟩
+    · exact ⟨2, he.symm⟩
+  choose v hv using pick
+  refine ⟨v, ?_⟩
+  apply List.ext_getElem
+  · simp [rowList]
+  · intro i _ hi
+    simpa [rowList] using hv ⟨i,hi⟩
+
+private theorem cardinality_eq (n : ℕ) : b n = (validMatrices n).ncard := by
+  classical
+  have himage : matrixList '' validMatrices n = (acceptedRows n : Set _) := by
+    ext rs
+    constructor
+    · rintro ⟨M,hM,rfl⟩
+      exact (matrixList_mem n M).mpr hM
+    · intro hrs
+      have hh : rs ∈ acceptedRows n := hrs
+      simp only [acceptedRows, List.mem_toFinset, List.mem_filter, mem_rowChoices] at hh
+      have hlen : rs.length = 2*n+1 := hh.1.1
+      have idx (i : Fin (2*n+1)) : i.val < rs.length := hlen.symm ▸ i.isLt
+      have mk (i : Fin (2*n+1)) : ∃ v : Fin (2*n+1) → Fin 3, rowList v = rs[i.val]'(idx i) := by
+        have hr := (row_iff _ n).mp (hh.1.2 _ (List.getElem_mem (idx i)))
+        exact exists_rowList hr.1 hr.2.1
+      choose M hM using mk
+      have he : matrixList M = rs := by
+        apply List.ext_getElem
+        · simp [matrixList, hh.1.1]
+        · intro i hi _
+          have hi' : i < 2*n+1 := by simpa [matrixList] using hi
+          simpa only [matrixList, List.getElem_ofFn] using hM ⟨i,hi'⟩
+      exact ⟨M, (matrixList_mem n M).mp (he ▸ hrs), he⟩
+  rw [← Set.ncard_image_of_injective (validMatrices n) matrixList_inj, himage, Set.ncard_coe_finset]
+  exact b_eq_card n
+
+end OMA.A109074Counting
+
+theorem OMA.solution : OMA.R_OeisA109074_conjecture_R1.H1 :=
+  OMA.A109074Counting.cardinality_eq
